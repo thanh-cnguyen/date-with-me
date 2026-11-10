@@ -10,7 +10,7 @@ environment variables, and local development instructions.
 
 - [x] Initialize React + Vite
 - [x] Configure Supabase client
-- [ ] Build seasonal invitation and date/time screens
+- [x] Build seasonal invitation and date/time screens
 - [ ] Add cuisine and restaurant selection
 - [ ] Save confirmed plans to Supabase
 - [ ] Add calendar download
