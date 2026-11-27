@@ -193,6 +193,46 @@
   line-height: 1.6;
 }
 
+.dietary-fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.dietary-fieldset legend {
+  margin-bottom: 12px;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.dietary-options {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.date-form .dietary-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--soft);
+  border-radius: 10px;
+  background: white;
+  font-weight: 500;
+}
+
+.dietary-option input[type='checkbox'] {
+  width: auto;
+  min-height: auto;
+  margin: 0;
+}
+
+.dietary-option span {
+  line-height: 1.4;
+}
+
 .date-app footer {
   text-align: center;
   color: var(--muted);
@@ -215,6 +255,10 @@
   }
 
   .date-form {
+    grid-template-columns: 1fr;
+  }
+
+  .dietary-options {
     grid-template-columns: 1fr;
   }
 }

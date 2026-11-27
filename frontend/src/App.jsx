@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import './lib/supabase'
 import './App.css'
 
 const seasons = {
@@ -51,6 +50,30 @@ const encouragements = [
   'The excellent company is me, obviously.',
   'No pressure. Your invitation will be right here 💛'
 ]
+const durationOptions = [
+  { value: '60', label: '1 hour' },
+  { value: '90', label: '1½ hours' },
+  { value: '120', label: '2 hours' },
+  { value: '180', label: '3 hours' }
+]
+const cuisineOptions = [
+  'Italian',
+  'Japanese',
+  'Korean',
+  'Vietnamese',
+  'Mexican',
+  'Mediterranean',
+  'American',
+  'French'
+]
+const budgetOptions = ['Budget-friendly', 'Moderate', 'Splurge']
+const dietaryOptions = [
+  'Vegetarian',
+  'Vegan',
+  'Gluten-free',
+  'Dairy-free',
+  'Nut allergy'
+]
 
 function App() {
   const [step, setStep] = useState('invitation')
@@ -59,10 +82,27 @@ function App() {
   const [date, setDate] = useState('')
   const [time, setTime] = useState('18:30')
   const [duration, setDuration] = useState('120')
+  const [cuisine, setCuisine] = useState('')
+  const [budget, setBudget] = useState('')
+  const [dietaryPreferences, setDietaryPreferences] = useState([])
 
   const month = date ? Number(date.split('-')[1]) - 1 : new Date().getMonth()
   const season = themeChoice === 'auto' ? getSeason(month) : themeChoice
   const theme = seasons[season]
+  const durationLabel = durationOptions.find(
+    (option) => option.value === duration
+  ).label
+  const dietarySummary = dietaryPreferences.length
+    ? dietaryPreferences.join(', ')
+    : 'No dietary restrictions'
+
+  function toggleDietaryPreference(preference) {
+    setDietaryPreferences((currentPreferences) =>
+      currentPreferences.includes(preference)
+        ? currentPreferences.filter((item) => item !== preference)
+        : [...currentPreferences, preference]
+    )
+  }
 
   return (
     <main className={`date-app theme-${season}`}>
@@ -128,7 +168,7 @@ function App() {
               className='date-form'
               onSubmit={(event) => {
                 event.preventDefault()
-                setStep('preview')
+                setStep('preferences')
               }}
             >
               <label>
@@ -158,10 +198,11 @@ function App() {
                   value={duration}
                   onChange={(event) => setDuration(event.target.value)}
                 >
-                  <option value='60'>1 hour</option>
-                  <option value='90'>1½ hours</option>
-                  <option value='120'>2 hours</option>
-                  <option value='180'>3 hours</option>
+                  {durationOptions.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
                 </select>
               </label>
 
@@ -179,27 +220,115 @@ function App() {
               </div>
             </form>
           </>
+        ) : step === 'preferences' ? (
+          <>
+            <p className='eyebrow'>STEP 2 OF 4 · PREFERENCES</p>
+            <h1 id='page-title'>What are you in the mood for?</h1>
+            <p className='subtitle'>
+              Pick a cuisine, budget, and any dietary preferences.
+            </p>
+
+            <form
+              className='date-form preferences-form'
+              onSubmit={(event) => {
+                event.preventDefault()
+                setStep('preview')
+              }}
+            >
+              <label>
+                Cuisine
+                <select
+                  required
+                  value={cuisine}
+                  onChange={(event) => setCuisine(event.target.value)}
+                >
+                  <option value=''>Choose a cuisine</option>
+                  {cuisineOptions.map((option) => (
+                    <option key={option} value={option}>
+                      {option}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label>
+                Budget
+                <select
+                  required
+                  value={budget}
+                  onChange={(event) => setBudget(event.target.value)}
+                >
+                  <option value=''>Choose a budget</option>
+                  {budgetOptions.map((option) => (
+                    <option key={option} value={option}>
+                      {option}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <fieldset className='full-width dietary-fieldset'>
+                <legend>Dietary preferences (optional)</legend>
+                <div className='dietary-options'>
+                  {dietaryOptions.map((option) => (
+                    <label key={option} className='dietary-option'>
+                      <input
+                        type='checkbox'
+                        checked={dietaryPreferences.includes(option)}
+                        onChange={() => toggleDietaryPreference(option)}
+                      />
+                      <span>{option}</span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+
+              <div className='button-row full-width'>
+                <button
+                  type='button'
+                  className='button secondary'
+                  onClick={() => setStep('when')}
+                >
+                  Back
+                </button>
+                <button type='submit' className='button primary'>
+                  Continue →
+                </button>
+              </div>
+            </form>
+          </>
         ) : (
           <>
-            <p className='eyebrow'>DATE & TIME SELECTED</p>
-            <h1 id='page-title'>A little time for us ♡</h1>
+            <p className='eyebrow'>STEP 3 OF 4 · REVIEW</p>
+            <h1 id='page-title'>Our date details so far ♡</h1>
             <p className='subtitle'>
               {new Intl.DateTimeFormat(undefined, {
                 dateStyle: 'full',
                 timeStyle: 'short'
               }).format(new Date(`${date}T${time}`))}
             </p>
-            <p className='subtitle'>{Number(duration) / 60} hours together</p>
+            <p className='subtitle'>{durationLabel} together</p>
+            <p className='subtitle'>Cuisine: {cuisine}</p>
+            <p className='subtitle'>Budget: {budget}</p>
+            <p className='subtitle'>Dietary: {dietarySummary}</p>
             <p className='preview-note'>
-              Next up: choosing a cuisine. This step is coming next. Your
-              selections haven’t been saved online yet.
+              Next up: choosing a restaurant. Your selections haven’t been saved
+              online yet.
             </p>
-            <button
-              className='button secondary'
-              onClick={() => setStep('when')}
-            >
-              Edit date & time
-            </button>
+            <div className='button-row'>
+              <button
+                className='button secondary'
+                onClick={() => setStep('when')}
+              >
+                Edit date & time
+              </button>
+              <button
+                className='button secondary'
+                onClick={() => setStep('preferences')}
+              >
+                Edit preferences
+              </button>
+            </div>
           </>
         )}
       </section>
