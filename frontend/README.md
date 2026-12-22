@@ -13,6 +13,18 @@ The React frontend for the Date With Me invitation and date-planning experience.
 - Node.js 24
 - npm
 
+## How It Fits Together
+
+| Path | What it does |
+|---|---|
+| `src/App.jsx` | The steps and her answers (kept in `localStorage`) |
+| `src/scene/createScene.js` | Canvas backdrop: sky by time, tree by season, fireworks |
+| `src/components/MonthPicker.jsx` | Calendar |
+| `src/lib/plan.js` | Date rules, the message she sends, the `.ics` file |
+
+Nothing is sent to a server. Her answer arrives only when she taps
+**Send my answer** and shares it.
+
 ## Local Setup
 
 ### 1. Install dependencies
@@ -25,6 +37,8 @@ npm install
 ```
 
 ### 2. Configure environment variables
+
+The app does not call Supabase yet, so you can skip this until it does.
 
 Create `frontend/.env.local`:
 

@@ -1,42 +1,19 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import './App.css'
-
-const seasons = {
-  spring: {
-    icon: '🌸',
-    label: 'Spring',
-    message: 'Something lovely is blooming.'
-  },
-  summer: {
-    icon: '☀️',
-    label: 'Summer',
-    message: 'A little sunshine, just us two.'
-  },
-  fall: {
-    icon: '🍂',
-    label: 'Fall',
-    message: 'Let’s make a cozy little memory.'
-  },
-  winter: {
-    icon: '❄️',
-    label: 'Winter',
-    message: 'You’re my favorite reason to stay warm.'
-  }
-}
-
-function getSeason(month) {
-  if (month >= 2 && month <= 4) return 'spring'
-  if (month >= 5 && month <= 7) return 'summer'
-  if (month >= 8 && month <= 10) return 'fall'
-  return 'winter'
-}
-
-function getToday() {
-  const now = new Date()
-  const month = String(now.getMonth() + 1).padStart(2, '0')
-  const day = String(now.getDate()).padStart(2, '0')
-  return `${now.getFullYear()}-${month}-${day}`
-}
+import MonthPicker from './components/MonthPicker'
+import Scene from './scene/Scene'
+import {
+  LAST_SLOT,
+  SLOT,
+  buildCalendarFile,
+  describePlan,
+  earliestSlot,
+  firstAvailableDate,
+  formatDay,
+  formatTime,
+  getSeason,
+  toLocalDate
+} from './lib/plan'
 
 const noMessages = [
   'No 🙈',
@@ -45,16 +22,16 @@ const noMessages = [
   'Maybe later'
 ]
 const encouragements = [
-  '',
+  'You pick the when and what. I’ll bring the butterflies.',
   'I promise good food and excellent company.',
   'The excellent company is me, obviously.',
   'No pressure. Your invitation will be right here 💛'
 ]
 const durationOptions = [
-  { value: '60', label: '1 hour' },
-  { value: '90', label: '1½ hours' },
-  { value: '120', label: '2 hours' },
-  { value: '180', label: '3 hours' }
+  { value: 60, label: '1 hour' },
+  { value: 90, label: '1½ hours' },
+  { value: 120, label: '2 hours' },
+  { value: 180, label: '3 hours' }
 ]
 const cuisineOptions = [
   'Italian',
@@ -74,266 +51,317 @@ const dietaryOptions = [
   'Dairy-free',
   'Nut allergy'
 ]
+const nextStep = { day: 'time', time: 'food', food: 'plan' }
+const previousStep = { day: 'invitation', time: 'day', food: 'time', plan: 'food' }
+
+const STORAGE_KEY = 'date-with-me'
+const emptyPlan = {
+  step: 'invitation',
+  date: '',
+  minutes: 18 * 60 + 30,
+  duration: 120,
+  cuisine: '',
+  budget: '',
+  dietary: []
+}
+
+// Phones drop background tabs, so her answers survive a reload.
+function loadPlan() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY))
+    const stale =
+      !saved?.date ||
+      saved.date < firstAvailableDate() ||
+      saved.minutes < earliestSlot(saved.date)
+    return stale ? emptyPlan : { ...emptyPlan, ...saved }
+  } catch {
+    return emptyPlan
+  }
+}
+
+function Choices({ legend, type = 'radio', options, selected, onChange }) {
+  return (
+    <fieldset className='choices'>
+      <legend>{legend}</legend>
+      <div>
+        {options.map(({ value, label }) => (
+          <label key={value}>
+            <input
+              type={type}
+              name={legend}
+              checked={selected.includes(value)}
+              onChange={() => onChange(value)}
+            />
+            <span>{label}</span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  )
+}
+
+const asOptions = (values) => values.map((value) => ({ value, label: value }))
 
 function App() {
-  const [step, setStep] = useState('invitation')
-  const [themeChoice, setThemeChoice] = useState('auto')
+  const [plan, setPlan] = useState(loadPlan)
   const [noCount, setNoCount] = useState(0)
-  const [date, setDate] = useState('')
-  const [time, setTime] = useState('18:30')
-  const [duration, setDuration] = useState('120')
-  const [cuisine, setCuisine] = useState('')
-  const [budget, setBudget] = useState('')
-  const [dietaryPreferences, setDietaryPreferences] = useState([])
+  const [editing, setEditing] = useState(false)
+  const [celebrate, setCelebrate] = useState(0)
+  const [notice, setNotice] = useState('')
+  const headerRef = useRef(null)
+  const panelRef = useRef(null)
+  const titleRef = useRef(null)
 
-  const month = date ? Number(date.split('-')[1]) - 1 : new Date().getMonth()
-  const season = themeChoice === 'auto' ? getSeason(month) : themeChoice
-  const theme = seasons[season]
-  const durationLabel = durationOptions.find(
-    (option) => option.value === duration
-  ).label
-  const dietarySummary = dietaryPreferences.length
-    ? dietaryPreferences.join(', ')
-    : 'No dietary restrictions'
+  const { step, date, minutes, duration, cuisine, budget, dietary } = plan
+  const season = getSeason((date ? toLocalDate(date) : new Date()).getMonth())
+  const durationLabel = durationOptions.find((o) => o.value === duration).label
+  const details = { ...plan, durationLabel }
 
-  function toggleDietaryPreference(preference) {
-    setDietaryPreferences((currentPreferences) =>
-      currentPreferences.includes(preference)
-        ? currentPreferences.filter((item) => item !== preference)
-        : [...currentPreferences, preference]
-    )
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(plan))
+    } catch {
+      // Private browsing can refuse storage; the app works without it.
+    }
+  }, [plan])
+
+  const change = (changes) => setPlan((current) => ({ ...current, ...changes }))
+
+  function goTo(next) {
+    change({ step: next })
+    setNotice('')
+    if (next === 'plan') {
+      setEditing(false)
+      setCelebrate((count) => count + 1)
+    }
+    // Screen readers should announce the new question.
+    requestAnimationFrame(() => {
+      panelRef.current.scrollTop = 0
+      titleRef.current.focus({ preventScroll: true })
+    })
+  }
+
+  function edit(target) {
+    setEditing(true)
+    goTo(target)
+  }
+
+  function sayYes() {
+    setCelebrate((count) => count + 1)
+    goTo('day')
+  }
+
+  function pickDay(day) {
+    change({ date: day, minutes: Math.max(minutes, earliestSlot(day)) })
+  }
+
+  function toggleDietary(option) {
+    change({
+      dietary: dietary.includes(option)
+        ? dietary.filter((item) => item !== option)
+        : [...dietary, option]
+    })
+  }
+
+  async function sendAnswer() {
+    const text = describePlan(details)
+    if (navigator.share) {
+      try {
+        await navigator.share({ text })
+        setNotice(`Shared! See you ${formatDay(date)}.`)
+        setCelebrate((count) => count + 1)
+        return
+      } catch (error) {
+        if (error.name === 'AbortError') return
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(text)
+      setNotice('Copied! Paste it in a message to me.')
+    } catch {
+      setNotice('Take a screenshot of this and send it to me.')
+    }
+  }
+
+  function addToCalendar() {
+    const file = new Blob([buildCalendarFile(details)], { type: 'text/calendar' })
+    const link = document.createElement('a')
+    link.href = URL.createObjectURL(file)
+    link.download = 'our-date.ics'
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(link.href), 60_000)
+  }
+
+  const continueButton = (disabled, hint) => (
+    <button
+      type='button'
+      className='button primary'
+      disabled={disabled}
+      onClick={() => goTo(editing ? 'plan' : nextStep[step])}
+    >
+      {disabled ? hint : editing ? 'Save change' : 'Continue'}
+    </button>
+  )
+
+  const titles = {
+    invitation: 'Will you go on a date with me?',
+    day: 'Yay! Which day?',
+    time: 'What time?',
+    food: 'Let’s eat!',
+    plan: 'It’s a date!'
   }
 
   return (
-    <main className={`date-app theme-${season}`}>
-      <header className='top-bar'>
-        <span className='brand'>date with me ♡</span>
-        <label className='theme-picker'>
-          Theme
-          <select
-            value={themeChoice}
-            onChange={(event) => setThemeChoice(event.target.value)}
+    <main className={`app ${season} on-${step}`}>
+      <Scene
+        season={season}
+        minutes={minutes}
+        together={step !== 'invitation'}
+        celebrate={celebrate}
+        headerRef={headerRef}
+        panelRef={panelRef}
+      />
+
+      <header ref={headerRef}>
+        {step !== 'invitation' && (
+          <button
+            type='button'
+            className='icon-button back'
+            aria-label={editing ? 'Back to our plan' : 'Back'}
+            onClick={() => goTo(editing ? 'plan' : previousStep[step])}
           >
-            <option value='auto'>Seasonal</option>
-            {Object.entries(seasons).map(([value, item]) => (
-              <option key={value} value={value}>
-                {item.icon} {item.label}
-              </option>
-            ))}
-          </select>
-        </label>
+            ‹
+          </button>
+        )}
+        <h1 ref={titleRef} tabIndex={-1}>
+          {titles[step]}
+        </h1>
+        {step === 'invitation' && (
+          <p aria-live='polite'>{encouragements[noCount]}</p>
+        )}
       </header>
 
-      <section className='invitation-card' aria-labelledby='page-title'>
-        <div className='season-icon' aria-hidden='true'>
-          {theme.icon}
-        </div>
-
-        {step === 'invitation' ? (
+      <section ref={panelRef} className='panel' aria-label={titles[step]}>
+        {step === 'invitation' && (
           <>
-            <p className='eyebrow'>A LITTLE INVITATION FOR YOU</p>
-            <h1 id='page-title'>Will you go on a date with me?</h1>
-            <p className='subtitle'>
-              {theme.message} You pick the when and where. I’ll bring the
-              butterflies.
-            </p>
-
-            <div className='button-row'>
-              <button
-                className='button primary'
-                style={{ fontSize: `${1 + noCount * 0.08}rem` }}
-                onClick={() => setStep('when')}
-              >
-                Yes, let’s go 💕
-              </button>
-              <button
-                className='button secondary'
-                onClick={() => setNoCount((count) => Math.min(count + 1, 3))}
-              >
-                {noMessages[noCount]}
-              </button>
-            </div>
-
-            <p className='playful-message' aria-live='polite'>
-              {encouragements[noCount]}
-            </p>
-          </>
-        ) : step === 'when' ? (
-          <>
-            <p className='eyebrow'>STEP 1 OF 4 · WHEN</p>
-            <h1 id='page-title'>It’s a date. When are you free?</h1>
-            <p className='subtitle'>Pick a little time for just us.</p>
-
-            <form
-              className='date-form'
-              onSubmit={(event) => {
-                event.preventDefault()
-                setStep('preferences')
-              }}
+            <button
+              type='button'
+              className='button primary'
+              style={{ minHeight: 56 + noCount * 14, fontSize: `${1.1 + noCount * 0.15}rem` }}
+              onClick={sayYes}
             >
-              <label>
-                Date
-                <input
-                  type='date'
-                  required
-                  min={getToday()}
-                  value={date}
-                  onChange={(event) => setDate(event.target.value)}
-                />
-              </label>
-
-              <label>
-                Start time
-                <input
-                  type='time'
-                  required
-                  value={time}
-                  onChange={(event) => setTime(event.target.value)}
-                />
-              </label>
-
-              <label className='full-width'>
-                How much time shall we spend together?
-                <select
-                  value={duration}
-                  onChange={(event) => setDuration(event.target.value)}
-                >
-                  {durationOptions.map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {option.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <div className='button-row full-width'>
-                <button
-                  type='button'
-                  className='button secondary'
-                  onClick={() => setStep('invitation')}
-                >
-                  Back
-                </button>
-                <button type='submit' className='button primary'>
-                  Continue →
-                </button>
-              </div>
-            </form>
-          </>
-        ) : step === 'preferences' ? (
-          <>
-            <p className='eyebrow'>STEP 2 OF 4 · PREFERENCES</p>
-            <h1 id='page-title'>What are you in the mood for?</h1>
-            <p className='subtitle'>
-              Pick a cuisine, budget, and any dietary preferences.
-            </p>
-
-            <form
-              className='date-form preferences-form'
-              onSubmit={(event) => {
-                event.preventDefault()
-                setStep('preview')
-              }}
+              Yes, let’s go 💕
+            </button>
+            <button
+              type='button'
+              className='button quiet'
+              onClick={() => setNoCount(Math.min(noCount + 1, 3))}
             >
-              <label>
-                Cuisine
-                <select
-                  required
-                  value={cuisine}
-                  onChange={(event) => setCuisine(event.target.value)}
-                >
-                  <option value=''>Choose a cuisine</option>
-                  {cuisineOptions.map((option) => (
-                    <option key={option} value={option}>
-                      {option}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label>
-                Budget
-                <select
-                  required
-                  value={budget}
-                  onChange={(event) => setBudget(event.target.value)}
-                >
-                  <option value=''>Choose a budget</option>
-                  {budgetOptions.map((option) => (
-                    <option key={option} value={option}>
-                      {option}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <fieldset className='full-width dietary-fieldset'>
-                <legend>Dietary preferences (optional)</legend>
-                <div className='dietary-options'>
-                  {dietaryOptions.map((option) => (
-                    <label key={option} className='dietary-option'>
-                      <input
-                        type='checkbox'
-                        checked={dietaryPreferences.includes(option)}
-                        onChange={() => toggleDietaryPreference(option)}
-                      />
-                      <span>{option}</span>
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
-
-              <div className='button-row full-width'>
-                <button
-                  type='button'
-                  className='button secondary'
-                  onClick={() => setStep('when')}
-                >
-                  Back
-                </button>
-                <button type='submit' className='button primary'>
-                  Continue →
-                </button>
-              </div>
-            </form>
+              {noMessages[noCount]}
+            </button>
+            <p className='hint'>Psst, tap the sky</p>
           </>
-        ) : (
+        )}
+
+        {step === 'day' && (
           <>
-            <p className='eyebrow'>STEP 3 OF 4 · REVIEW</p>
-            <h1 id='page-title'>Our date details so far ♡</h1>
-            <p className='subtitle'>
-              {new Intl.DateTimeFormat(undefined, {
-                dateStyle: 'full',
-                timeStyle: 'short'
-              }).format(new Date(`${date}T${time}`))}
+            <MonthPicker value={date} min={firstAvailableDate()} onChange={pickDay} />
+            {continueButton(!date, 'Pick a day')}
+          </>
+        )}
+
+        {step === 'time' && (
+          <>
+            <label className='time'>
+              <output>{formatTime(minutes)}</output>
+              <input
+                type='range'
+                aria-label='Start time'
+                aria-valuetext={formatTime(minutes)}
+                min={earliestSlot(date)}
+                max={LAST_SLOT}
+                step={SLOT}
+                value={minutes}
+                onChange={(event) => change({ minutes: Number(event.target.value) })}
+              />
+            </label>
+            <Choices
+              legend='How long do I get you for?'
+              options={durationOptions}
+              selected={[duration]}
+              onChange={(value) => change({ duration: value })}
+            />
+            {continueButton(false)}
+          </>
+        )}
+
+        {step === 'food' && (
+          <>
+            <Choices
+              legend='Cuisine'
+              options={asOptions(cuisineOptions)}
+              selected={[cuisine]}
+              onChange={(value) => change({ cuisine: value })}
+            />
+            <Choices
+              legend='Budget'
+              options={asOptions(budgetOptions)}
+              selected={[budget]}
+              onChange={(value) => change({ budget: value })}
+            />
+            <Choices
+              legend='Anything to avoid? (optional)'
+              type='checkbox'
+              options={asOptions(dietaryOptions)}
+              selected={dietary}
+              onChange={toggleDietary}
+            />
+            {continueButton(
+              !cuisine || !budget,
+              cuisine ? 'Pick a budget' : 'Pick a cuisine'
+            )}
+          </>
+        )}
+
+        {step === 'plan' && (
+          <>
+            <ul className='plan'>
+              {[
+                ['day', formatDay(date), 'day'],
+                ['time', `${formatTime(minutes)}, for ${durationLabel}`, 'time'],
+                [
+                  'food',
+                  [`${cuisine}, ${budget.toLowerCase()}`, ...dietary.map((item) => item.toLowerCase())].join(', '),
+                  'food'
+                ]
+              ].map(([target, text, name]) => (
+                <li key={target}>
+                  <span>{text}</span>
+                  <button
+                    type='button'
+                    aria-label={`Change ${name}`}
+                    onClick={() => edit(target)}
+                  >
+                    Change
+                  </button>
+                </li>
+              ))}
+            </ul>
+            {dietary.includes('Nut allergy') && (
+              <p className='hint'>We’ll confirm the nut allergy with the restaurant.</p>
+            )}
+            <button type='button' className='button primary' onClick={sendAnswer}>
+              Send my answer
+            </button>
+            <button type='button' className='button quiet' onClick={addToCalendar}>
+              Add to calendar
+            </button>
+            <p className='hint' role='status'>
+              {notice}
             </p>
-            <p className='subtitle'>{durationLabel} together</p>
-            <p className='subtitle'>Cuisine: {cuisine}</p>
-            <p className='subtitle'>Budget: {budget}</p>
-            <p className='subtitle'>Dietary: {dietarySummary}</p>
-            <p className='preview-note'>
-              Next up: choosing a restaurant. Your selections haven’t been saved
-              online yet.
-            </p>
-            <div className='button-row'>
-              <button
-                className='button secondary'
-                onClick={() => setStep('when')}
-              >
-                Edit date & time
-              </button>
-              <button
-                className='button secondary'
-                onClick={() => setStep('preferences')}
-              >
-                Edit preferences
-              </button>
-            </div>
           </>
         )}
       </section>
-
-      <footer>Good food. Your favorite person. A little adventure.</footer>
     </main>
   )
 }
