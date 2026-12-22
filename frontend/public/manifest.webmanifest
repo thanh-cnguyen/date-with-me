@@ -1,0 +1,11 @@
+{
+  "name": "Date With Me",
+  "short_name": "Date With Me",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#262c60",
+  "theme_color": "#1d1b4b",
+  "icons": [
+    { "src": "apple-touch-icon.png", "sizes": "180x180", "type": "image/png" }
+  ]
+}

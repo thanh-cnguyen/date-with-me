@@ -1,23 +1,25 @@
 :root {
-  font-family: 'Segoe UI', system-ui, sans-serif;
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
+  font-family: 'Mulish', system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  color-scheme: light;
+  -webkit-text-size-adjust: 100%;
+  color-scheme: dark;
 }
 
 * {
   box-sizing: border-box;
 }
 
+html,
 body {
+  height: 100%;
   margin: 0;
-  min-width: 320px;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: #262c60;
 }
 
 button,
-input,
-select {
+input {
   font: inherit;
+  color: inherit;
 }
